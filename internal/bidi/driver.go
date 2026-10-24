@@ -28,7 +28,7 @@ var _ browser.Driver = (*Driver)(nil)
 func Connect(ctx context.Context, endpoint string) (*Driver, error) {
 	d := &Driver{buf: browser.NewBuffers()}
 	var err error
-	d.conn, err = rpc.Dial(ctx, endpoint, d.onEvent)
+	d.conn, err = dial(ctx, endpoint, d.onEvent)
 	if err != nil {
 		return nil, err
 	}
@@ -300,4 +300,25 @@ func (d *Driver) Close() error {
 	defer cancel()
 	_, _ = d.conn.Call(ctx, "session.end", nil, "")
 	return d.conn.Close()
+}
+
+// dial retries the WebSocket handshake with a short per-attempt timeout.
+// Firefox opens the TCP port before its remote agent answers, and on a slow
+// machine the first handshake can hang until the caller's deadline.
+func dial(ctx context.Context, endpoint string, onEvent func(rpc.Event)) (*rpc.Conn, error) {
+	var err error
+	for attempt := 0; attempt < 8 && ctx.Err() == nil; attempt++ {
+		actx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		var c *rpc.Conn
+		c, err = rpc.Dial(actx, endpoint, onEvent)
+		cancel()
+		if err == nil {
+			return c, nil
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	return nil, err
 }
