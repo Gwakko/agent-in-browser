@@ -75,9 +75,11 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "tab_new",
-		Description: "Open a new tab (optionally at a URL) and make it current.",
-		InputSchema: object(props{"url": str("URL to open; scheme defaults to https://")}),
+		Name: "tab_new",
+		Description: "Open a new browser tab, optionally at a URL, and make it the current tab so later page tools act on it. " +
+			"Waits for the page to load when a URL is given. Returns the new tab id, title and URL; use that id with tab_select, tab_close " +
+			"or the `tab` argument of other tools. Use navigate instead to change the page of an existing tab.",
+		InputSchema: object(props{"url": str("URL to open; scheme defaults to https://. Omit for a blank tab.")}),
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
 			drv, err := s.Driver(ctx)
 			if err != nil {
@@ -98,9 +100,11 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "tab_select",
-		Description: "Make a tab current (and bring it to front).",
-		InputSchema: object(props{"tab": str("Tab id from tabs_list.")}, "tab"),
+		Name: "tab_select",
+		Description: "Switch to an existing tab: brings it to the front and makes it the default target of all page tools. " +
+			"Returns the tab's title and URL. Get ids from tabs_list or tab_new; an unknown id returns an error. " +
+			"Does not reload or change the page. To act on a tab once without switching, pass `tab` to that tool instead.",
+		InputSchema: object(props{"tab": str("Tab id from tabs_list, e.g. as printed in its first column.")}, "tab"),
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
 			drv, err := s.Driver(ctx)
 			if err != nil {
@@ -116,8 +120,10 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "tab_close",
-		Description: "Close a tab (default: current). Another tab becomes current.",
+		Name: "tab_close",
+		Description: "Close one tab and discard its page state; the browser itself keeps running. Defaults to the current tab; " +
+			"pass `tab` to close another. Returns the id of the tab that is current afterwards. " +
+			"To shut down the whole browser use browser_close. Element refs from the closed tab are gone.",
 		InputSchema: object(tabProp),
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
 			drv, tab, err := s.Tab(ctx, a.Str("tab"))
@@ -263,9 +269,12 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "hover",
-		Description: "Move the mouse over an element or coordinates (reveals menus/tooltips).",
-		InputSchema: object(with(with(tabProp, targetProps), props{"x": num("Viewport x."), "y": num("Viewport y.")})),
+		Name: "hover",
+		Description: "Move the real mouse pointer over an element or a viewport point without clicking, to open hover menus, " +
+			"tooltips or lazy content. The element is scrolled into view and its centre is used. Returns what is being hovered " +
+			"(and warns if another element covers it). Take a snapshot or screenshot afterwards to see what appeared. " +
+			"Give one of ref, selector, match or x+y; use click to press instead.",
+		InputSchema: object(with(with(tabProp, targetProps), props{"x": num("Viewport x in CSS px, used instead of an element."), "y": num("Viewport y in CSS px.")})),
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
 			drv, tab, err := s.Tab(ctx, a.Str("tab"))
 			if err != nil {
@@ -324,11 +333,15 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "press_key",
-		Description: "Press a key or combination on the focused element, e.g. Enter, Escape, Tab, ArrowDown, Control+a, Meta+Shift+k.",
+		Name: "press_key",
+		Description: "Send a real key press (or combination) to whatever element currently has focus: submit with Enter, close dialogs " +
+			"with Escape, move with Tab or the arrow keys, or use shortcuts such as Control+a, Control+c, Control+v. " +
+			"Focus first with click or type if needed. To enter text use type instead; to set form fields use fill_form. " +
+			"Returns the key and repeat count; page changes are not reported, so snapshot afterwards. " +
+			"An unrecognised key name returns an error.",
 		InputSchema: object(with(tabProp, props{
-			"keys":   str("Key or combo; modifiers: Control, Shift, Alt, Meta."),
-			"repeat": intg("Times to press (default 1)."),
+			"keys":   str("One key or a '+'-joined combo, e.g. Enter, Escape, Tab, ArrowDown, PageDown, a, Control+a, Meta+Shift+k. Modifiers: Control, Shift, Alt, Meta."),
+			"repeat": intg("Times to press the key (default 1)."),
 		}), "keys"),
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
 			drv, tab, err := s.Tab(ctx, a.Str("tab"))
@@ -389,12 +402,14 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "scroll",
-		Description: "Scroll the page (or a scrollable element) by direction/amount, or scroll an element into view.",
+		Name: "scroll",
+		Description: "Scroll the page, or a scrollable container, by an amount in a direction; or scroll a given element (ref, selector or match) " +
+			"into the centre of the view. Returns the new scroll position and the maximum scroll, so you can tell when you reached the end. " +
+			"Use it for lazy-loaded or long pages; click and hover already scroll their target into view, so you rarely need it for those.",
 		InputSchema: object(with(with(tabProp, targetProps), props{
-			"direction": enum("Direction (default down).", "up", "down", "left", "right"),
-			"amount":    intg("Pixels (default 600)."),
-			"within":    str("CSS selector of a scroll container instead of the window."),
+			"direction": enum("Scroll direction (default down). Ignored when an element is given.", "up", "down", "left", "right"),
+			"amount":    intg("Distance in CSS pixels (default 600)."),
+			"within":    str("CSS selector of a scrollable container (e.g. a modal or list) to scroll instead of the window."),
 		})),
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
 			drv, tab, err := s.Tab(ctx, a.Str("tab"))
@@ -467,11 +482,14 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "get_text",
-		Description: "Return the visible text of the page (or of a CSS selector) — good for reading articles, results and messages.",
+		Name: "get_text",
+		Description: "Read-only: return the visible text of the page, or of the first element matching a CSS selector, as plain text. " +
+			"Best for reading articles, search results, table contents and status messages; the text is prefixed with the page title and URL. It carries no element refs: " +
+			"use snapshot when you need to click or type, and screenshot for visual layout. Hidden text is excluded. " +
+			"Output is cut at max_chars; narrow with a selector for long pages.",
 		InputSchema: object(with(tabProp, props{
-			"selector":  str("CSS selector to read (default body)."),
-			"max_chars": intg("Max characters (default 30000)."),
+			"selector":  str("CSS selector of the region to read (default: the whole body)."),
+			"max_chars": intg("Maximum characters to return (default 30000)."),
 		})),
 		ReadOnly: true,
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
@@ -538,13 +556,16 @@ func init() {
 
 	register(Tool{
 		Name: "console_messages",
-		Description: "Console messages and uncaught errors captured since this server attached to the tab. " +
-			"Filter by level or regex pattern.",
+		Description: "Read-only: list browser console output (console.log/warn/error and uncaught exceptions) captured since " +
+			"agent-in-browser attached to the tab, one line per entry as `[time] LEVEL text`, oldest first. " +
+			"Use it to debug a page after an action fails or to confirm no errors. Capture starts on attach, so messages printed " +
+			"during an earlier page load are missed: navigate with action=reload first. Use `clear` to reset between steps. " +
+			"For HTTP traffic use network_requests.",
 		InputSchema: object(with(tabProp, props{
-			"level":   enum("Only this level (error includes uncaught exceptions).", "error", "warn", "info", "log", "debug"),
-			"pattern": str("Regex the text must match."),
-			"limit":   intg("Last N entries (default 100)."),
-			"clear":   boolean("Clear the buffer after reading."),
+			"level":   enum("Only entries of this level (error also includes uncaught exceptions).", "error", "warn", "info", "log", "debug"),
+			"pattern": str("Regular expression the message text must match."),
+			"limit":   intg("Return only the last N matching entries (default 100)."),
+			"clear":   boolean("Empty the console buffer after reading so the next call only shows new messages."),
 		})),
 		ReadOnly: true,
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
@@ -578,13 +599,16 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "network_requests",
-		Description: "Network requests captured since attaching to the tab, with status. Filter by URL regex or failures only.",
+		Name: "network_requests",
+		Description: "Read-only: list network requests made by the tab since agent-in-browser attached, one line per request with " +
+			"method, HTTP status (or FAILED reason / pending), resource type and URL. Use it to check that an API call fired, " +
+			"find 4xx/5xx errors or see what a page loads. Request and response bodies are not included. Requests made before " +
+			"attaching are missed, so navigate with action=reload first. For script errors use console_messages.",
 		InputSchema: object(with(tabProp, props{
-			"pattern":     str("Regex the URL must match."),
-			"failed_only": boolean("Only failed requests and HTTP status >= 400."),
-			"limit":       intg("Last N entries (default 100)."),
-			"clear":       boolean("Clear the buffer after reading."),
+			"pattern":     str("Regular expression the request URL must match, e.g. \"/api/\"."),
+			"failed_only": boolean("Only network failures and responses with HTTP status 400 or above."),
+			"limit":       intg("Return only the last N matching requests (default 100)."),
+			"clear":       boolean("Empty the request buffer after reading so the next call only shows new requests."),
 		})),
 		ReadOnly: true,
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
@@ -625,9 +649,12 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "resize",
-		Description: "Emulate a viewport size (e.g. 390x844 for a phone, 1440x900 for desktop).",
-		InputSchema: object(with(tabProp, props{"width": intg("Width in CSS px."), "height": intg("Height in CSS px.")}), "width", "height"),
+		Name: "resize",
+		Description: "Set the tab's viewport to a given size in CSS pixels, to test responsive layouts (e.g. 390x844 phone, " +
+			"768x1024 tablet, 1440x900 desktop). It emulates the size inside the page and does not move or resize the browser window. " +
+			"Applies to this tab until the browser is closed or you resize again; reload may be needed for layouts that read the size on load. " +
+			"Returns the size set; width and height must be positive. Screenshots afterwards use the new size.",
+		InputSchema: object(with(tabProp, props{"width": intg("Viewport width in CSS px, e.g. 390."), "height": intg("Viewport height in CSS px, e.g. 844.")}), "width", "height"),
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
 			drv, tab, err := s.Tab(ctx, a.Str("tab"))
 			if err != nil {
