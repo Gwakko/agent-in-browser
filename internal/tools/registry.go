@@ -215,7 +215,7 @@ func with(p props, extra props) props {
 var tabProp = props{"tab": str("Tab id from tabs_list. Defaults to the current tab.")}
 
 var targetProps = props{
-	"ref":      str("Element ref from snapshot/find, e.g. \"e12\". Preferred."),
-	"selector": str("CSS selector (first match)."),
-	"match":    str("Visible text / accessible name to match (case-insensitive substring)."),
+	"ref":      str("Element ref from the latest snapshot or find, e.g. \"e12\". Preferred: unambiguous and fastest; stale after navigation."),
+	"selector": str("CSS selector; the first matching element is used."),
+	"match":    str("Visible text or accessible name to match (case-insensitive substring), e.g. \"Sign up\"; use when you have no ref."),
 }

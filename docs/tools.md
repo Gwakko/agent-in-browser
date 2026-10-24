@@ -6,25 +6,25 @@ Every tool is available over MCP, via `agent-in-browser call <tool>`, and as a s
 
 ## `browser_close`
 
-Close the browser launched by agent-in-browser. The next tool call starts a fresh one.
+Shut down the browser agent-in-browser is driving, closing all its tabs and discarding in-memory page state; the profile on disk (cookies, logins) is kept. This also closes a browser you attached to with an endpoint. The next tool call starts a fresh browser automatically. Use it to finish a session or recover from a stuck browser; to close one page use tab_close.
 
 _No arguments._
 
 ## `browser_status`
 
-Show the connected browser (launching it if needed), protocol, current tab and open tabs.
+Read-only health check: report which browser is connected (name, protocol CDP or BiDi, endpoint, and for launched browsers the PID, headless flag and profile directory) and list the open tabs with the current one marked. Starts the browser first if none is running, so it is a good first call in a session. Use tabs_list when you only need the tabs, browsers_installed to see what could be launched.
 
 _No arguments._
 
 ## `browsers_installed`
 
-List browsers detected on this machine and whether they can be driven.
+Read-only: list the browsers installed on this machine (Chrome, Edge, Brave, Chromium, Vivaldi, Opera, Firefox, Safari), one per line with name, protocol, executable path and whether agent-in-browser can drive it (Safari is detected but not yet supported). Does not launch anything. Use the listed name as the browser option when starting the server; browser_status shows the one in use.
 
 _No arguments._
 
 ## `click`
 
-Click an element (by ref, selector or visible text) or page coordinates with real mouse events. The element is scrolled into view first.
+Click an element, chosen by ref, CSS selector or visible text, or a viewport point x,y, using real trusted mouse events (so it works on links, buttons, custom widgets and checkboxes). The element is scrolled into view first. Returns what was clicked (and warns if another element covers it); if the click navigated, it waits for the new page and reports its title and URL. Refs may be stale after navigation, so snapshot again. Use hover to move without clicking, fill_form for form fields.
 
 _No arguments._
 
@@ -36,19 +36,19 @@ _No arguments._
 
 ## `evaluate`
 
-Run JavaScript in the page and return the JSON result. A bare expression is returned as is (e.g. document.title); multi-statement code must use `return`. Promises are awaited.
+Run JavaScript inside the page and return the result as JSON text. A bare expression is returned as is (document.title); code with several statements needs an explicit `return`. Promises are awaited. Output is truncated after 50000 characters. Use for data the other tools cannot read (computed styles, storage, app state) and for custom checks; prefer click, type and fill_form for interaction, since they send real input events. Side effects on the page are real.
 
 _No arguments._
 
 ## `fill_form`
 
-Set values of several fields at once (inputs, textareas, selects by value or label, checkboxes/radios with true/false). Fires input/change events so frameworks (React/Vue/Angular) notice.
+Set the values of several form fields in one call: text inputs and textareas (string), selects (option value or visible label), checkboxes and radios (true/false). Each field is located by ref, selector or visible label and scrolled into view; input and change events are fired so React, Vue and Angular see the update. Returns one line per field with the value set, and stops with an error naming the failing fields[i]. It does not submit the form: click the submit button afterwards. For typing key by key use type.
 
 _No arguments._
 
 ## `find`
 
-Find visible elements whose text, label, placeholder, id or name contains the query. Returns refs.
+Read-only: search the page for visible elements whose text, accessible label, placeholder, id or name contains the query (case-insensitive) and return each with its role, name and a ref you can pass to click, type, hover or fill_form. Use it to locate one element on a large page without a full snapshot. Returns nothing when no visible element matches; try a shorter query or call snapshot.
 
 _No arguments._
 
@@ -66,7 +66,7 @@ _No arguments._
 
 ## `navigate`
 
-Navigate the tab to a URL, or go back/forward/reload. Waits for the page to load and returns its title and URL.
+Load a URL in a tab, or go back, forward or reload its history, then wait until the page has loaded (or timeout_ms passes, reported as "still loading"). Returns the final title, URL and tab id. Give either url or action. Loading a URL clears the tab's captured network requests. Element refs from earlier snapshots become invalid, so call snapshot next. Use tab_new to open a page in a new tab and click on links to follow them.
 
 _No arguments._
 
@@ -90,7 +90,7 @@ _No arguments._
 
 ## `screenshot`
 
-Capture the visible viewport as PNG. Returned as an image; set path to also save it to disk.
+Read-only: capture the visible viewport of a tab as a PNG image returned to you (full-page capture is not supported: scroll and capture again). Use it to check visual layout, colours or images, since snapshot and get_text only describe structure and text. Pass path to also save the file, creating folders as needed; the result then includes the saved path. Size follows the viewport set by resize.
 
 _No arguments._
 
@@ -102,7 +102,7 @@ _No arguments._
 
 ## `snapshot`
 
-Return a compact accessibility-style outline of the page: headings, landmarks and every visible interactive element with a ref (e.g. [ref=e12]) to use with click/type/fill_form. Prefer this over screenshots for understanding page structure. mode=all also includes text content.
+Read-only: return a compact text outline of the page: headings, landmarks and every visible interactive element (links, buttons, inputs, selects) with its role, accessible name, state and a ref such as [ref=e12]. It sees through shadow DOM and same-origin iframes. Use the refs with click, hover, type, fill_form and scroll. Call it first on any page, and again after navigation or large page changes, because refs go stale. Far cheaper than screenshot for understanding structure. mode=all also includes text blocks; use get_text to just read content.
 
 _No arguments._
 
@@ -126,19 +126,19 @@ _No arguments._
 
 ## `tabs_list`
 
-List open tabs. The current tab (default target of page tools) is marked with *.
+Read-only: list the open tabs of the connected browser, one per line as tab id, title and URL, where * marks the current tab (the default target of page tools). Use the ids with tab_select, tab_close or any tool's `tab` argument. Launches the browser if needed. For browser details as well use browser_status.
 
 _No arguments._
 
 ## `type`
 
-Type text with real keyboard input. If an element is given it is focused (and optionally cleared) first; otherwise text goes to the focused element. submit=true presses Enter afterwards.
+Type text into an input, textarea or contenteditable using real keyboard input events. If an element is given (ref, selector or match) it is focused and, by default, cleared first; otherwise the text goes to the element that already has focus. submit=true presses Enter afterwards and, if that navigates, reports the new page. Returns the number of characters typed. To set several fields, selects or checkboxes in one call use fill_form; for non-text keys such as Tab or Escape use press_key.
 
 _No arguments._
 
 ## `wait_for`
 
-Wait until text appears, a CSS selector is visible, or the URL contains a string (gone=true waits for the opposite). With only ms, just sleeps.
+Read-only: pause until a condition holds, polling every 200 ms: given text appears in the page, a CSS selector becomes visible, or the URL contains a substring; gone=true waits for the opposite. Returns how long it waited, or an error on timeout. Use it after clicks that load content asynchronously instead of guessing delays. With only ms it just sleeps (up to 60000). Give exactly one of text, selector or url.
 
 _No arguments._
 

@@ -18,8 +18,10 @@ import (
 
 func init() {
 	register(Tool{
-		Name:        "browser_status",
-		Description: "Show the connected browser (launching it if needed), protocol, current tab and open tabs.",
+		Name: "browser_status",
+		Description: "Read-only health check: report which browser is connected (name, protocol CDP or BiDi, endpoint, and for launched browsers " +
+			"the PID, headless flag and profile directory) and list the open tabs with the current one marked. Starts the browser first if none is " +
+			"running, so it is a good first call in a session. Use tabs_list when you only need the tabs, browsers_installed to see what could be launched.",
 		InputSchema: object(props{}),
 		ReadOnly:    true,
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
@@ -40,8 +42,10 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "browsers_installed",
-		Description: "List browsers detected on this machine and whether they can be driven.",
+		Name: "browsers_installed",
+		Description: "Read-only: list the browsers installed on this machine (Chrome, Edge, Brave, Chromium, Vivaldi, Opera, Firefox, Safari), one per line " +
+			"with name, protocol, executable path and whether agent-in-browser can drive it (Safari is detected but not yet supported). " +
+			"Does not launch anything. Use the listed name as the browser option when starting the server; browser_status shows the one in use.",
 		InputSchema: object(props{}),
 		ReadOnly:    true,
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
@@ -61,8 +65,10 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "tabs_list",
-		Description: "List open tabs. The current tab (default target of page tools) is marked with *.",
+		Name: "tabs_list",
+		Description: "Read-only: list the open tabs of the connected browser, one per line as tab id, title and URL, where * marks the current tab " +
+			"(the default target of page tools). Use the ids with tab_select, tab_close or any tool's `tab` argument. Launches the browser if needed. " +
+			"For browser details as well use browser_status.",
 		InputSchema: object(props{}),
 		ReadOnly:    true,
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
@@ -143,12 +149,15 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "navigate",
-		Description: "Navigate the tab to a URL, or go back/forward/reload. Waits for the page to load and returns its title and URL.",
+		Name: "navigate",
+		Description: "Load a URL in a tab, or go back, forward or reload its history, then wait until the page has loaded (or timeout_ms passes, " +
+			"reported as \"still loading\"). Returns the final title, URL and tab id. Give either url or action. Loading a URL clears the " +
+			"tab's captured network requests. Element refs from earlier snapshots become invalid, so call snapshot next. " +
+			"Use tab_new to open a page in a new tab and click on links to follow them.",
 		InputSchema: object(with(tabProp, props{
-			"url":        str("Destination URL; scheme defaults to https://"),
-			"action":     enum("History action instead of url.", "back", "forward", "reload"),
-			"timeout_ms": intg("Load timeout (default 30000)."),
+			"url":        str("Destination URL; scheme defaults to https://, file:// and about: URLs are accepted."),
+			"action":     enum("History action to run instead of loading a url.", "back", "forward", "reload"),
+			"timeout_ms": intg("How long to wait for the page to finish loading, in milliseconds (default 30000)."),
 		})),
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
 			drv, tab, err := s.Tab(ctx, a.Str("tab"))
@@ -185,13 +194,15 @@ func init() {
 
 	register(Tool{
 		Name: "snapshot",
-		Description: "Return a compact accessibility-style outline of the page: headings, landmarks and every visible " +
-			"interactive element with a ref (e.g. [ref=e12]) to use with click/type/fill_form. Prefer this over screenshots " +
-			"for understanding page structure. mode=all also includes text content.",
+		Description: "Read-only: return a compact text outline of the page: headings, landmarks and every visible interactive element " +
+			"(links, buttons, inputs, selects) with its role, accessible name, state and a ref such as [ref=e12]. It sees through shadow DOM " +
+			"and same-origin iframes. Use the refs with click, hover, type, fill_form and scroll. Call it first on any page, and again after " +
+			"navigation or large page changes, because refs go stale. Far cheaper than screenshot for understanding structure. " +
+			"mode=all also includes text blocks; use get_text to just read content.",
 		InputSchema: object(with(tabProp, props{
-			"mode":      enum("interactive (default) or all (adds text blocks).", "interactive", "all"),
-			"selector":  str("Limit the snapshot to the subtree matching this CSS selector."),
-			"max_chars": intg("Output budget (default 20000)."),
+			"mode":      enum("interactive (default): headings and interactive elements only; all: also include text blocks.", "interactive", "all"),
+			"selector":  str("CSS selector of a subtree to outline instead of the whole page, e.g. \"form\" or \"#checkout\"."),
+			"max_chars": intg("Maximum characters of output (default 20000); narrow with selector for big pages."),
 		})),
 		ReadOnly: true,
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
@@ -211,11 +222,14 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "find",
-		Description: "Find visible elements whose text, label, placeholder, id or name contains the query. Returns refs.",
+		Name: "find",
+		Description: "Read-only: search the page for visible elements whose text, accessible label, placeholder, id or name contains the query " +
+			"(case-insensitive) and return each with its role, name and a ref you can pass to click, type, hover or fill_form. " +
+			"Use it to locate one element on a large page without a full snapshot. Returns nothing when no visible element matches; " +
+			"try a shorter query or call snapshot.",
 		InputSchema: object(with(tabProp, props{
-			"query": str("Text to look for."),
-			"limit": intg("Max results (default 20)."),
+			"query": str("Text to look for in element text, label, placeholder, id or name (case-insensitive substring)."),
+			"limit": intg("Maximum number of matches to return (default 20)."),
 		}), "query"),
 		ReadOnly: true,
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
@@ -233,13 +247,15 @@ func init() {
 
 	register(Tool{
 		Name: "click",
-		Description: "Click an element (by ref, selector or visible text) or page coordinates with real mouse events. " +
-			"The element is scrolled into view first.",
+		Description: "Click an element, chosen by ref, CSS selector or visible text, or a viewport point x,y, using real trusted mouse events " +
+			"(so it works on links, buttons, custom widgets and checkboxes). The element is scrolled into view first. Returns what was clicked " +
+			"(and warns if another element covers it); if the click navigated, it waits for the new page and reports its title and URL. " +
+			"Refs may be stale after navigation, so snapshot again. Use hover to move without clicking, fill_form for form fields.",
 		InputSchema: object(with(with(tabProp, targetProps), props{
-			"x":      num("Viewport x coordinate (instead of an element)."),
-			"y":      num("Viewport y coordinate."),
+			"x":      num("Viewport x coordinate in CSS px, used instead of an element."),
+			"y":      num("Viewport y coordinate in CSS px."),
 			"button": enum("Mouse button (default left).", "left", "right", "middle"),
-			"double": boolean("Double-click."),
+			"double": boolean("Double-click instead of a single click (default false)."),
 		})),
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
 			drv, tab, err := s.Tab(ctx, a.Str("tab"))
@@ -293,12 +309,14 @@ func init() {
 
 	register(Tool{
 		Name: "type",
-		Description: "Type text with real keyboard input. If an element is given it is focused (and optionally cleared) first; " +
-			"otherwise text goes to the focused element. submit=true presses Enter afterwards.",
+		Description: "Type text into an input, textarea or contenteditable using real keyboard input events. If an element is given (ref, selector or match) " +
+			"it is focused and, by default, cleared first; otherwise the text goes to the element that already has focus. submit=true presses Enter " +
+			"afterwards and, if that navigates, reports the new page. Returns the number of characters typed. " +
+			"To set several fields, selects or checkboxes in one call use fill_form; for non-text keys such as Tab or Escape use press_key.",
 		InputSchema: object(with(with(tabProp, targetProps), props{
-			"text":   str("Text to type."),
-			"clear":  boolean("Clear the field first (default true when an element is given)."),
-			"submit": boolean("Press Enter after typing."),
+			"text":   str("Text to type, inserted as typed input."),
+			"clear":  boolean("Clear the field before typing (default true when an element is given; set false to append)."),
+			"submit": boolean("Press Enter after typing, e.g. to submit a search box (default false)."),
 		}), "text"),
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
 			drv, tab, err := s.Tab(ctx, a.Str("tab"))
@@ -364,14 +382,16 @@ func init() {
 
 	register(Tool{
 		Name: "fill_form",
-		Description: "Set values of several fields at once (inputs, textareas, selects by value or label, checkboxes/radios with true/false). " +
-			"Fires input/change events so frameworks (React/Vue/Angular) notice.",
+		Description: "Set the values of several form fields in one call: text inputs and textareas (string), selects (option value or visible label), " +
+			"checkboxes and radios (true/false). Each field is located by ref, selector or visible label and scrolled into view; input and change events " +
+			"are fired so React, Vue and Angular see the update. Returns one line per field with the value set, and stops with an error naming the " +
+			"failing fields[i]. It does not submit the form: click the submit button afterwards. For typing key by key use type.",
 		InputSchema: object(with(tabProp, props{
 			"fields": map[string]any{
 				"type":        "array",
-				"description": "Fields to set.",
+				"description": "Fields to set, in order. Each needs a target (ref, selector or match) and a value.",
 				"items": object(with(targetProps, props{
-					"value": map[string]any{"description": "Value: string, number or boolean.", "type": []string{"string", "number", "boolean"}},
+					"value": map[string]any{"description": "Value to set: a string or number for inputs and selects, true/false for checkboxes and radios.", "type": []string{"string", "number", "boolean"}},
 				}), "value"),
 			},
 		}), "fields"),
@@ -440,15 +460,17 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "wait_for",
-		Description: "Wait until text appears, a CSS selector is visible, or the URL contains a string (gone=true waits for the opposite). With only ms, just sleeps.",
+		Name: "wait_for",
+		Description: "Read-only: pause until a condition holds, polling every 200 ms: given text appears in the page, a CSS selector becomes visible, or the URL " +
+			"contains a substring; gone=true waits for the opposite. Returns how long it waited, or an error on timeout. Use it after clicks that load content " +
+			"asynchronously instead of guessing delays. With only ms it just sleeps (up to 60000). Give exactly one of text, selector or url.",
 		InputSchema: object(with(tabProp, props{
-			"text":       str("Text that should appear in the page."),
-			"selector":   str("CSS selector that should be visible."),
-			"url":        str("Substring the URL should contain."),
-			"gone":       boolean("Wait for the condition to become false instead."),
-			"ms":         intg("Plain sleep in milliseconds (max 60000)."),
-			"timeout_ms": intg("Timeout (default 10000)."),
+			"text":       str("Text that should appear somewhere in the page body."),
+			"selector":   str("CSS selector of an element that should become visible."),
+			"url":        str("Substring the tab URL should contain."),
+			"gone":       boolean("Wait for the condition to become false instead, e.g. for a spinner to disappear."),
+			"ms":         intg("Plain sleep in milliseconds (max 60000); only used when no text, selector or url is given."),
+			"timeout_ms": intg("Give up and return an error after this many milliseconds (default 10000)."),
 		})),
 		ReadOnly: true,
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
@@ -506,9 +528,11 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "screenshot",
-		Description: "Capture the visible viewport as PNG. Returned as an image; set path to also save it to disk.",
-		InputSchema: object(with(tabProp, props{"path": str("File path to save the PNG to.")})),
+		Name: "screenshot",
+		Description: "Read-only: capture the visible viewport of a tab as a PNG image returned to you (full-page capture is not supported: scroll and capture " +
+			"again). Use it to check visual layout, colours or images, since snapshot and get_text only describe structure and text. Pass path to also " +
+			"save the file, creating folders as needed; the result then includes the saved path. Size follows the viewport set by resize.",
+		InputSchema: object(with(tabProp, props{"path": str("File path to also save the PNG to, e.g. out/page.png (parent folders are created). Omit to only return the image.")})),
 		ReadOnly:    true,
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
 			drv, tab, err := s.Tab(ctx, a.Str("tab"))
@@ -535,9 +559,11 @@ func init() {
 
 	register(Tool{
 		Name: "evaluate",
-		Description: "Run JavaScript in the page and return the JSON result. A bare expression is returned as is " +
-			"(e.g. document.title); multi-statement code must use `return`. Promises are awaited.",
-		InputSchema: object(with(tabProp, props{"code": str("JavaScript expression or function body.")}), "code"),
+		Description: "Run JavaScript inside the page and return the result as JSON text. A bare expression is returned as is (document.title); " +
+			"code with several statements needs an explicit `return`. Promises are awaited. Output is truncated after 50000 characters. " +
+			"Use for data the other tools cannot read (computed styles, storage, app state) and for custom checks; prefer click, type and fill_form " +
+			"for interaction, since they send real input events. Side effects on the page are real.",
+		InputSchema: object(with(tabProp, props{"code": str("JavaScript: a single expression, or a function body that uses `return`, e.g. \"return [...document.links].length\".")}), "code"),
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
 			drv, tab, err := s.Tab(ctx, a.Str("tab"))
 			if err != nil {
@@ -672,8 +698,10 @@ func init() {
 	})
 
 	register(Tool{
-		Name:        "browser_close",
-		Description: "Close the browser launched by agent-in-browser. The next tool call starts a fresh one.",
+		Name: "browser_close",
+		Description: "Shut down the browser agent-in-browser is driving, closing all its tabs and discarding in-memory page state; the profile on disk " +
+			"(cookies, logins) is kept. This also closes a browser you attached to with an endpoint. The next tool call starts a fresh browser automatically. " +
+			"Use it to finish a session or recover from a stuck browser; to close one page use tab_close.",
 		InputSchema: object(props{}),
 		run: func(ctx context.Context, s *session.Session, a Args) (*Result, error) {
 			if err := s.Stop(ctx); err != nil {
