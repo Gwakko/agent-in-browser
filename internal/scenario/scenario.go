@@ -36,6 +36,8 @@ type Scenario struct {
 }
 
 // Step is one action: {<tool|assert|sleep>: args, name?: "...", optional?: bool}.
+// While loading it may also be {include: path}, which Load replaces with the
+// steps of that file.
 type Step struct {
 	Name     string
 	Action   string
@@ -47,6 +49,9 @@ func (s *Step) UnmarshalYAML(n *yaml.Node) error {
 	var raw map[string]any
 	if err := n.Decode(&raw); err != nil {
 		return err
+	}
+	if v, ok := raw[includeAction]; ok {
+		return s.unmarshalInclude(n.Line, v, raw)
 	}
 	if v, ok := raw["name"].(string); ok {
 		s.Name = v
@@ -107,7 +112,7 @@ func shorthandKey(action string) string {
 	return "value"
 }
 
-// Load parses a scenario file.
+// Load parses a scenario file and expands its include steps.
 func Load(path string) (*Scenario, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -119,6 +124,9 @@ func Load(path string) (*Scenario, error) {
 	}
 	if len(sc.Steps) == 0 {
 		return nil, fmt.Errorf("%s: no steps", path)
+	}
+	if err := expandIncludes(&sc, path); err != nil {
+		return nil, err
 	}
 	if sc.Name == "" {
 		sc.Name = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))

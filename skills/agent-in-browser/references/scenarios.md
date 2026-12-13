@@ -1,6 +1,6 @@
 # Scenario files
 
-A scenario is a YAML list of steps. Each step is **one tool call** (the same tools and arguments as MCP and `call`), or one of the special steps `assert` or `sleep`. Every scenario × browser combination runs in a fresh, isolated, headless browser with a temporary profile.
+A scenario is a YAML list of steps. Each step is **one tool call** (the same tools and arguments as MCP and `call`), or one of the special steps `assert` or `sleep`; [`include`](#including-shared-steps) pulls in steps from another file. Every scenario × browser combination runs in a fresh, isolated, headless browser with a temporary profile.
 
 ```yaml
 name: checkout happy path
@@ -46,6 +46,40 @@ A scalar argument maps to the tool's main parameter:
 | `screenshot` | `path` |
 | `find` | `query` |
 | `sleep` | `ms` |
+
+## Including shared steps
+
+`include` puts the steps of another file in its place:
+
+```yaml
+# checkout.yaml
+vars:
+  user: alice@example.com        # wins over `user` in login.yaml
+steps:
+  - include: shared/login.yaml
+  - click: Checkout
+```
+
+```yaml
+# shared/login.yaml
+vars:
+  user: demo@example.com
+steps:
+  - navigate: ${base}/login
+  - fill_form:
+      fields:
+        - { selector: "#email", value: "${user}" }
+```
+
+- The value is a non-empty string with a path. A relative path starts from the directory of the file that contains the `include`. `${...}` is not expanded in it.
+- Included files may include other files. A cycle (including a file in itself too) is an error that shows the chain of files. Including the same file twice is fine when it is not a cycle.
+- A missing file, a file that does not parse and a file without steps are errors that name the file.
+- Only `steps` and `vars` are taken from an included file; other fields are ignored.
+- `vars` of the main scenario win over those of included files. Among included files the later one wins, in the order they are read: a nested file is later than the file that includes it.
+- An `include` step takes neither `name` nor `optional`.
+- `${dir}` is the directory of the main scenario in all steps, included ones too.
+
+The steps are expanded when the scenario is loaded, so the run and the reports see one flat, continuously numbered list.
 
 ## Assertions
 
