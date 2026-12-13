@@ -196,9 +196,8 @@ func appendCodexTOML(path, bin string, args []string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	_, err = f.WriteString("\n" + codexTOML(bin, args))
-	return err
+	return errors.Join(err, f.Close())
 }
 
 // SkillDirs maps agent names to their user-level skills directories.

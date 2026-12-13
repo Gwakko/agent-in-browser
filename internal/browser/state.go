@@ -93,6 +93,6 @@ func (in *Instance) Reachable() bool {
 	if err != nil {
 		return false
 	}
-	c.Close()
+	_ = c.Close()
 	return true
 }

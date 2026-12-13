@@ -33,7 +33,7 @@ func Connect(ctx context.Context, endpoint string) (*Driver, error) {
 		return nil, err
 	}
 	if _, err := d.conn.Call(ctx, "session.new", map[string]any{"capabilities": map[string]any{}}, ""); err != nil {
-		d.conn.Close()
+		_ = d.conn.Close()
 		if strings.Contains(err.Error(), "session not created") {
 			return nil, fmt.Errorf("%w (Firefox allows a single BiDi client: another agent-in-browser process is probably attached)", err)
 		}
@@ -43,7 +43,7 @@ func Connect(ctx context.Context, endpoint string) (*Driver, error) {
 		"events": []string{"log.entryAdded", "network.beforeRequestSent", "network.responseCompleted", "network.fetchError"},
 	}, "")
 	if err != nil {
-		d.Close()
+		_ = d.Close()
 		return nil, err
 	}
 	return d, nil

@@ -91,7 +91,7 @@ tasks:
     cmds:
       - go vet ./...
       - test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
-      - cmd: command -v golangci-lint >/dev/null && golangci-lint run || echo "golangci-lint not installed, skipped"
+      - cmd: if command -v golangci-lint >/dev/null; then golangci-lint run; else echo "golangci-lint not installed, skipped"; fi
 
   fmt:
     desc: Format code

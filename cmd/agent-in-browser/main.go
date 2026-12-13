@@ -170,7 +170,7 @@ func cmdMCP(ctx context.Context, args []string) error {
 	}
 	cfg.CloseOnExit = *closeOnExit
 	sess := session.New(cfg)
-	defer sess.Close()
+	defer func() { _ = sess.Close() }()
 	logger := log.New(os.Stderr, "[agent-in-browser] ", log.LstdFlags)
 	logger.Printf("MCP server %s ready on stdio (browser=%s instance=%s)", version, cfg.Browser, cfg.Instance)
 	srv := &mcp.Server{Name: "agent-in-browser", Version: version, Session: sess, Logger: logger}
@@ -187,7 +187,7 @@ func cmdLaunch(ctx context.Context, args []string) error {
 		return err
 	}
 	sess := session.New(cfg)
-	defer sess.Close()
+	defer func() { _ = sess.Close() }()
 	if *url != "" {
 		if res := tools.Call(ctx, sess, "navigate", map[string]any{"url": *url}); res.IsError {
 			return errors.New(res.Text())
@@ -268,7 +268,7 @@ func cmdCall(ctx context.Context, args []string) error {
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
 	sess := session.New(cfg)
-	defer sess.Close()
+	defer func() { _ = sess.Close() }()
 	res := tools.Call(ctx, sess, name, targs)
 	if *asJSON {
 		data, _ := json.MarshalIndent(res, "", "  ")
@@ -412,7 +412,7 @@ func cmdRun(ctx context.Context, args []string) error {
 	artifacts := flags.String("artifacts", "aib-artifacts", "directory for failure screenshots ('' to disable)")
 	files := parseInterleaved(flags, args)
 	if len(files) == 0 {
-		return errors.New("usage: agent-in-browser run [--browser chrome,firefox] [--junit out.xml] scenario.yaml...")
+		return errors.New("usage: agent-in-browser run [--browser chrome,firefox] [--junit out.xml] scenario.yaml [more.yaml]")
 	}
 	var reports []*scenario.Report
 	failed := 0

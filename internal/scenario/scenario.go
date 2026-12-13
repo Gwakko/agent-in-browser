@@ -172,7 +172,7 @@ func Run(ctx context.Context, sc *Scenario, o Options) *Report {
 		cfg.Width, cfg.Height = sc.Viewport.Width, sc.Viewport.Height
 	}
 	sess := session.New(cfg)
-	defer sess.Close()
+	defer func() { _ = sess.Close() }()
 
 	stepTimeout := 30 * time.Second
 	if d, err := time.ParseDuration(sc.Timeout); err == nil && d > 0 {

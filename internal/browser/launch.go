@@ -138,7 +138,7 @@ func launchFirefox(ctx context.Context, o LaunchOptions) (*Launched, error) {
 	deadline := time.Now().Add(startTimeout)
 	for time.Now().Before(deadline) {
 		if c, err := net.DialTimeout("tcp", addr, 200*time.Millisecond); err == nil {
-			c.Close()
+			_ = c.Close()
 			return &Launched{Endpoint: "ws://" + addr + "/session", Protocol: BiDi, PID: proc.Pid, Process: proc}, nil
 		}
 		if err := sleepCtx(ctx, 150*time.Millisecond); err != nil {
@@ -157,7 +157,7 @@ func start(o LaunchOptions, args []string) (*os.Process, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer logf.Close()
+	defer func() { _ = logf.Close() }()
 	cmd := exec.Command(o.Browser.Path, args...)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	if o.Detach {
@@ -175,7 +175,7 @@ func freePort() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	return l.Addr().(*net.TCPAddr).Port, nil
 }
 

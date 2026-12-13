@@ -47,7 +47,7 @@ func Connect(ctx context.Context, endpoint string) (*Driver, error) {
 	}
 	// Learn about tabs closed behind our back so stale sessions are dropped.
 	if _, err := d.conn.Call(ctx, "Target.setDiscoverTargets", map[string]any{"discover": true}, ""); err != nil {
-		d.conn.Close()
+		_ = d.conn.Close()
 		return nil, err
 	}
 	return d, nil
@@ -68,7 +68,7 @@ func resolveEndpoint(ctx context.Context, endpoint string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve CDP endpoint: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var v struct {
 		WS string `json:"webSocketDebuggerUrl"`
 	}

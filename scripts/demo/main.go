@@ -132,7 +132,7 @@ func record(ctx context.Context, browserName, url string, w, h int) []frame {
 		e = [2]string{browserName, "#475569"}
 	}
 	s := session.New(session.Config{Browser: browserName, Headless: true, Ephemeral: true, Width: w, Height: h})
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	r := &rec{ctx: ctx, s: s, engine: e[0], color: e[1]}
 
 	r.call("resize", map[string]any{"width": w, "height": h})
@@ -241,10 +241,12 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer fh.Close()
 	if err := gif.EncodeAll(fh, anim); err != nil {
 		log.Fatal(err)
 	}
 	st, _ := fh.Stat()
+	if err := fh.Close(); err != nil {
+		log.Fatal(err)
+	}
 	log.Printf("wrote %s: %d frames, %.1f MB", *out, len(frames), float64(st.Size())/1e6)
 }
