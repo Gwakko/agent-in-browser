@@ -41,6 +41,8 @@ tasks:
     deps: [build]
     cmds:
       - mkdir -p {{.INSTALL_DIR}}
+      # Remove first: macOS kills a binary that was overwritten in place.
+      - rm -f {{.INSTALL_DIR}}/{{.BIN}}{{exeExt}}
       - cp bin/{{.BIN}}{{exeExt}} {{.INSTALL_DIR}}/{{.BIN}}{{exeExt}}
       - ln -sf {{.INSTALL_DIR}}/{{.BIN}} {{.INSTALL_DIR}}/aib
       - echo "installed {{.INSTALL_DIR}}/{{.BIN}} (alias aib)"
