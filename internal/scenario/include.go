@@ -104,15 +104,19 @@ func (inc *includer) load(path string) ([]Step, error) {
 	if len(file.Steps) == 0 {
 		return nil, fmt.Errorf("%s: no steps", path)
 	}
-	// Merge before descending, so that nested files count as later ones.
-	for k, v := range file.Vars {
-		inc.vars[k] = v
-	}
 	inc.chain = append(inc.chain, path)
 	inc.infos = append(inc.infos, info)
 	defer func() {
 		inc.chain = inc.chain[:len(inc.chain)-1]
 		inc.infos = inc.infos[:len(inc.infos)-1]
 	}()
-	return inc.expand(file.Steps, path)
+	steps, err := inc.expand(file.Steps, path)
+	if err != nil {
+		return nil, err
+	}
+	// Merge after descending, so that a file wins over those it includes.
+	for k, v := range file.Vars {
+		inc.vars[k] = v
+	}
+	return steps, nil
 }

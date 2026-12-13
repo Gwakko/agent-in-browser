@@ -54,6 +54,7 @@ A scalar argument maps to the tool's main parameter:
 ```yaml
 # checkout.yaml
 vars:
+  base: https://shop.example.com
   user: alice@example.com        # wins over `user` in login.yaml
 steps:
   - include: shared/login.yaml
@@ -75,7 +76,7 @@ steps:
 - Included files may include other files. A cycle (including a file in itself too) is an error that shows the chain of files. Including the same file twice is fine when it is not a cycle.
 - A missing file, a file that does not parse and a file without steps are errors that name the file.
 - Only `steps` and `vars` are taken from an included file; other fields are ignored.
-- `vars` of the main scenario win over those of included files. Among included files the later one wins, in the order they are read: a nested file is later than the file that includes it.
+- `vars` of the main scenario win over those of included files. A file also wins over the files it includes. Among files included side by side the later one wins.
 - An `include` step takes neither `name` nor `optional`.
 - `${dir}` is the directory of the main scenario in all steps, included ones too.
 

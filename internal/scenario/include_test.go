@@ -92,10 +92,10 @@ func TestIncludeVars(t *testing.T) {
 	sc := loadMain(t, map[string]string{
 		"main.yaml":   "vars: {a: main}\nsteps:\n  - include: one.yaml\n  - include: two.yaml\n",
 		"one.yaml":    "vars: {a: one, b: one, c: one, d: one}\nsteps:\n  - include: nested.yaml\n",
-		"nested.yaml": "vars: {d: nested}\nsteps:\n  - navigate: x\n",
+		"nested.yaml": "vars: {d: nested, e: nested}\nsteps:\n  - navigate: x\n",
 		"two.yaml":    "vars: {a: two, b: two}\nsteps:\n  - navigate: y\n",
 	})
-	want := map[string]string{"a": "main", "b": "two", "c": "one", "d": "nested"}
+	want := map[string]string{"a": "main", "b": "two", "c": "one", "d": "one", "e": "nested"}
 	if !reflect.DeepEqual(sc.Vars, want) {
 		t.Errorf("vars = %v, want %v", sc.Vars, want)
 	}
