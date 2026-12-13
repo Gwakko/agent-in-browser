@@ -142,6 +142,7 @@ func Install(c Client, bin string, args []string) (string, error) {
 
 func mergeJSON(path, key string, entry any) error {
 	cfg := map[string]any{}
+	var backup []byte // previous content, saved only once it has passed validation
 	data, err := os.ReadFile(path)
 	switch {
 	case err == nil:
@@ -149,9 +150,11 @@ func mergeJSON(path, key string, entry any) error {
 			if err := json.Unmarshal(data, &cfg); err != nil {
 				return fmt.Errorf("%s is not plain JSON (comments?); add the snippet manually: %w", path, err)
 			}
-			if err := os.WriteFile(path+".bak", data, 0o600); err != nil {
-				return err
+			// A literal null unmarshals without error and leaves the map nil.
+			if cfg == nil {
+				return fmt.Errorf("%s: top-level value is null, not a JSON object; fix the file or add the snippet manually", path)
 			}
+			backup = data
 		}
 	case errors.Is(err, fs.ErrNotExist):
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -160,8 +163,11 @@ func mergeJSON(path, key string, entry any) error {
 	default:
 		return err
 	}
-	servers, _ := cfg[key].(map[string]any)
-	if servers == nil {
+	servers, ok := cfg[key].(map[string]any)
+	if !ok {
+		if cfg[key] != nil {
+			return fmt.Errorf("%s: %q is not a JSON object; fix the file or add the snippet manually", path, key)
+		}
 		servers = map[string]any{}
 	}
 	servers[ServerName] = entry
@@ -169,6 +175,11 @@ func mergeJSON(path, key string, entry any) error {
 	out, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
+	}
+	if backup != nil {
+		if err := os.WriteFile(path+".bak", backup, 0o600); err != nil {
+			return err
+		}
 	}
 	return os.WriteFile(path, append(out, '\n'), 0o600)
 }
