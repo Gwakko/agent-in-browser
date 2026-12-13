@@ -320,5 +320,10 @@ func dial(ctx context.Context, endpoint string, onEvent func(rpc.Event)) (*rpc.C
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
+	// The deadline may be spent before the first attempt: never return a nil
+	// connection without an error.
+	if err == nil {
+		err = fmt.Errorf("dial %s: %w", endpoint, ctx.Err())
+	}
 	return nil, err
 }
